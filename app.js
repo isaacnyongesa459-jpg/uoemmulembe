@@ -322,11 +322,12 @@
 
   const donationCard = document.querySelector('#donation-form');
   const donationButton = donationCard?.querySelector('[data-donation-submit]');
+  const paypalButton = donationCard?.querySelector('[data-paypal-submit]');
   const donationStatus = document.querySelector('#donation-status');
   const customAmount = document.querySelector('#custom-amount');
   const phoneInput = document.querySelector('#donation-phone');
   const amountRadios = [...document.querySelectorAll('input[name="suggestedAmount"]')];
-  let donationConfig = { enabled: false, apiEndpoint: '' };
+  let donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
 
   function setDonationStatus(state, title, message) {
     if (!donationStatus) return;
@@ -345,76 +346,124 @@
       const response = await fetch('data/donation-client-config.json', { cache: 'no-store' });
       if (!response.ok) throw new Error(`Donation configuration unavailable (${response.status})`);
       const config = await response.json();
-      if (config.contractVersion !== 1 || config.currency !== 'KES') throw new Error('Unsupported donation contract');
-      donationConfig = { enabled: config.enabled === true, apiEndpoint: typeof config.apiEndpoint === 'string' ? config.apiEndpoint : '' };
-      if (!donationConfig.enabled || !donationConfig.apiEndpoint) {
-        donationConfig = { enabled: false, apiEndpoint: '' };
+      if (config.contractVersion !== 2 || config.currency !== 'KES') throw new Error('Unsupported donation contract');
+      const apiBaseUrl = typeof config.apiBaseUrl === 'string' ? config.apiBaseUrl.replace(/\/$/, '') : '';
+      const api = new URL(apiBaseUrl);
+      if (api.protocol !== 'https:' || api.origin !== 'https://uoemulembe-api.onrender.com') throw new Error('Unexpected donation API origin');
+      donationConfig = { enabled: config.enabled === true, apiBaseUrl: api.origin, currency: 'KES', minAmount: Number(config.minAmount) || 10, maxAmount: Number(config.maxAmount) || 1000000 };
+      if (!donationConfig.enabled || !donationConfig.apiBaseUrl) {
+        donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
         setDonationStatus('inactive', 'Inactive', 'No transaction has been started.');
       }
     } catch (error) {
-      donationConfig = { enabled: false, apiEndpoint: '' };
+      donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
       setDonationStatus('inactive', 'Inactive', 'Payment service is not connected; no payment can be made.');
       console.error(error);
     }
   }
 
+  function donationAmount() {
+    const customValue = customAmount?.value.trim() || '';
+    const selectedValue = amountRadios.find(radio => radio.checked)?.value || '';
+    return Number(customValue || selectedValue);
+  }
+
+  function normalizedPhone() {
+    const phone = phoneInput?.value.trim() || '';
+    return phone.startsWith('+254') ? phone.slice(1) : phone.startsWith('0') ? `254${phone.slice(1)}` : phone;
+  }
+
+  function validateAmountAndPhone(requirePhone = true) {
+    const amount = donationAmount();
+    if (!Number.isSafeInteger(amount) || amount < donationConfig.minAmount || amount > donationConfig.maxAmount) {
+      setDonationStatus('invalid', 'Check the amount', `Enter a whole-shilling amount between KSh ${donationConfig.minAmount} and KSh ${donationConfig.maxAmount}.`);
+      customAmount?.focus();
+      return null;
+    }
+    if (requirePhone && !/^254(?:7|1)[0-9]{8}$/.test(normalizedPhone())) {
+      setDonationStatus('invalid', 'Check the phone number', 'Enter a Kenyan mobile number such as 0712345678. No payment was initiated.');
+      phoneInput?.focus();
+      return null;
+    }
+    return amount;
+  }
+
+  async function apiRequest(path, options = {}) {
+    if (!donationConfig.enabled || !donationConfig.apiBaseUrl) throw new Error('Payment service is not connected.');
+    const response = await fetch(`${donationConfig.apiBaseUrl}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(options.headers || {}) } });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false) throw new Error(result.error || `Payment service returned ${response.status}`);
+    return result.data;
+  }
+
+  async function createDonation(amount) {
+    return apiRequest('/api/donations', { method: 'POST', body: JSON.stringify({ amount, currency: donationConfig.currency, anonymous: true, purpose: 'MULEMBE_UNION_DONATION' }) });
+  }
+
+  async function pollMpesa(checkoutRequestId) {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      const result = await apiRequest(`/api/mpesa/status/${encodeURIComponent(checkoutRequestId)}`);
+      const status = result?.status || result?.donation_status;
+      if (status === 'successful') return 'successful';
+      if (status === 'failed' || status === 'cancelled') return 'failed';
+    }
+    return 'pending';
+  }
+
   amountRadios.forEach(radio => radio.addEventListener('change', () => { if (customAmount) customAmount.value = ''; }));
 
   donationButton?.addEventListener('click', async () => {
-    const customValue = customAmount?.value.trim() || '';
-    const selectedValue = amountRadios.find(radio => radio.checked)?.value || '';
-    const amount = Number(customValue || selectedValue);
-    const phone = phoneInput?.value.trim() || '';
-    const phonePattern = /^(?:\+?254|0)(?:7|1)[0-9]{8}$/;
-    if (!Number.isSafeInteger(amount) || amount < 1) {
-      setDonationStatus('invalid', 'Check the amount', 'Enter a positive whole-shilling amount. No payment was initiated.');
-      customAmount?.focus();
-      return;
-    }
-    if (!phonePattern.test(phone)) {
-      setDonationStatus('invalid', 'Check the phone number', 'Enter a Kenyan mobile number such as 0712345678. No payment was initiated.');
-      phoneInput?.focus();
-      return;
-    }
-    if (!donationConfig.enabled || !donationConfig.apiEndpoint) {
-      setDonationStatus('inactive', 'Inactive', 'Payments are not connected. No payment was initiated. Never enter an M-Pesa PIN here.');
-      return;
-    }
-
-    let endpoint;
-    try {
-      endpoint = new URL(donationConfig.apiEndpoint, window.location.href);
-      if (endpoint.origin !== window.location.origin || endpoint.protocol !== 'https:') throw new Error('Donation endpoint must be same-origin HTTPS');
-    } catch {
-      setDonationStatus('unavailable', 'Unavailable', 'The configured payment endpoint is not a safe same-origin HTTPS URL. No request was sent.');
-      return;
-    }
-    const normalizedPhone = phone.startsWith('+') ? phone : phone.startsWith('0') ? `+254${phone.slice(1)}` : `+${phone}`;
+    const amount = validateAmountAndPhone(true);
+    if (!amount) return;
+    if (!donationConfig.enabled) { setDonationStatus('inactive', 'Inactive', 'Payments are not connected. No payment was initiated.'); return; }
     donationButton.disabled = true;
     setDonationStatus('pending', 'Connecting securely', 'The backend has not yet confirmed a payment request.');
     try {
-      const response = await fetch(endpoint.href, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ contractVersion: 1, amountKes: amount, phoneNumber: normalizedPhone, currency: 'KES', purpose: 'MULEMBE_UNION_DONATION' })
-      });
-      const result = await response.json();
-      const acceptedStatuses = ['pending', 'successful', 'failed'];
-      if (!response.ok || !acceptedStatuses.includes(result.status)) throw new Error('No valid payment status was returned by the backend.');
-      const messages = {
-        pending: ['Pending', 'The backend accepted the request. Wait for an M-Pesa prompt; never share your PIN here.'],
-        successful: ['Successful', 'The secure backend reports this transaction as verified.'],
-        failed: ['Failed', 'The secure backend reports that this transaction did not complete.']
-      };
-      setDonationStatus(result.status, messages[result.status][0], messages[result.status][1]);
+      const donation = await createDonation(amount);
+      const push = await apiRequest('/api/mpesa/stkpush', { method: 'POST', body: JSON.stringify({ donationId: donation.id, phone: normalizedPhone() }) });
+      setDonationStatus('pending', 'Prompt sent', 'Check your phone and complete the M-Pesa prompt. Never share your PIN here.');
+      const status = await pollMpesa(push.checkoutRequestId);
+      setDonationStatus(status, status === 'successful' ? 'Successful' : status === 'failed' ? 'Failed' : 'Still pending', status === 'successful' ? 'The backend reports a verified donation.' : status === 'failed' ? 'The payment did not complete.' : 'The payment is still pending; check again later.');
     } catch (error) {
-      setDonationStatus('unavailable', 'Unable to confirm', 'No verified response was received. Check with the Union before trying again.');
+      setDonationStatus('unavailable', 'Unable to connect', error.message || 'No verified response was received.');
       console.error(error);
     } finally {
       donationButton.disabled = false;
     }
   });
+
+  paypalButton?.addEventListener('click', async () => {
+    const amount = validateAmountAndPhone(false);
+    if (!amount) return;
+    paypalButton.disabled = true;
+    setDonationStatus('pending', 'Opening PayPal', 'Preparing a secure PayPal checkout.');
+    try {
+      const donation = await createDonation(amount);
+      const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
+      if (!order.approvalUrl) throw new Error('PayPal did not return an approval URL.');
+      sessionStorage.setItem('mulembe_paypal_order', order.orderId);
+      window.location.assign(order.approvalUrl);
+    } catch (error) {
+      setDonationStatus('unavailable', 'Unable to connect', error.message || 'PayPal checkout could not be started.');
+      paypalButton.disabled = false;
+    }
+  });
+
+  async function captureReturnedPayPalOrder() {
+    const orderId = new URLSearchParams(window.location.search).get('token');
+    if (!orderId || !donationCard) return;
+    setDonationStatus('pending', 'Confirming PayPal', 'Verifying the PayPal payment with the backend.');
+    try {
+      const result = await apiRequest('/api/paypal/capture-order', { method: 'POST', body: JSON.stringify({ orderId }) });
+      const status = result.status === 'successful' ? 'successful' : 'failed';
+      setDonationStatus(status, status === 'successful' ? 'Successful' : 'Failed', status === 'successful' ? 'The backend reports a verified donation.' : 'The PayPal payment did not complete.');
+      sessionStorage.removeItem('mulembe_paypal_order');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (error) { setDonationStatus('unavailable', 'Unable to confirm', error.message || 'PayPal confirmation failed.'); }
+  }
   loadDonationConfig();
+  captureReturnedPayPalOrder();
 
   const installButton = document.querySelector('[data-pwa-install]');
   let installPrompt = null;

@@ -349,20 +349,20 @@ def main() -> None:
             fail(f"About history, unity, vision, mission or values content is missing: {required_text}")
 
     donation_config = json.loads((ROOT / "data" / "donation-client-config.json").read_text(encoding="utf-8"))
-    if donation_config.get("enabled") is not False or donation_config.get("apiEndpoint") != "" or donation_config.get("contractVersion") != 1:
-        fail("donation client must remain disabled with no configured endpoint until secure integration")
+    if donation_config.get("enabled") is not True or donation_config.get("apiBaseUrl") != "https://uoemulembe-api.onrender.com" or donation_config.get("contractVersion") != 2:
+        fail("donation client must use the verified HTTPS backend origin")
     if donation_config.get("currency") != "KES" or donation_config.get("request", {}).get("purpose") != "MULEMBE_UNION_DONATION":
         fail("future donation contract is missing the expected KES purpose")
     donations_html = (ROOT / "donations.html").read_text(encoding="utf-8")
     for expected_amount in ("KSh 100", "KSh 200", "KSh 500", "KSh 1,000", "KSh 2,000"):
         if expected_amount not in donations_html:
             fail(f"donation page is missing a suggested amount: {expected_amount}")
-    for required_text in ("Support MULEMBE Union", "NOT CONNECTED", "No payment will be initiated", "Never enter or share your M-Pesa PIN", "Pending", "Successful", "Failed"):
+    for required_text in ("Support MULEMBE Union", "SECURE", "Payments are processed securely", "Never enter or share your M-Pesa PIN", "Pending", "Successful", "Failed", "PayPal"):
         if required_text.lower() not in donations_html.lower():
-            fail(f"donation UI is missing its inactive-safety disclosure or status: {required_text}")
+            fail(f"donation UI is missing its secure payment disclosure or status: {required_text}")
     client_js = (ROOT / "app.js").read_text(encoding="utf-8")
-    if "donationConfig.enabled" not in client_js or "!donationConfig.apiEndpoint" not in client_js or "data/donation-client-config.json" not in client_js:
-        fail("donation client must explicitly gate requests behind disabled-by-default endpoint configuration")
+    if "donationConfig.enabled" not in client_js or "!donationConfig.apiBaseUrl" not in client_js or "data/donation-client-config.json" not in client_js:
+        fail("donation client must explicitly gate requests behind the configured HTTPS API")
     for forbidden_secret in ("consumerSecret =", "consumerKey =", "passkey =", "darajaToken ="):
         if forbidden_secret.lower() in client_js.lower():
             fail("Daraja secrets must never be embedded in frontend JavaScript")
@@ -407,7 +407,7 @@ def main() -> None:
     print("PASS: proposed income/allocation totals reconcile; actual financials remain unknown")
     print(f"PASS: all {len(gallery_manifest)} repository photo files are listed once with supported categories and no exact duplicates")
     print("PASS: About page contains only the supplied 2016 history, challenges, 18 identities, unity message, vision, mission and values")
-    print("PASS: donation endpoint remains disabled; no payment/PIN is collected or simulated; Daraja secrets remain backend-only")
+    print("PASS: donation client uses the configured HTTPS backend; no payment PIN or provider secret is exposed in frontend code")
     print("PASS: booklet SHA-256 is unchanged; notice, event, member-security and delegate-separation disclosures remain present")
     print("PASS: no public registration, password, or member-data forms were introduced")
 
