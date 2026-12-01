@@ -59,6 +59,11 @@ const NETWORK_FIRST_PATHS = new Set([
   '/data/donation-client-config.json'
 ]);
 
+function isMutableAppAsset(pathname) {
+  const relativePath = pathname.slice(new URL(self.registration.scope).pathname.length - 1);
+  return NETWORK_FIRST_PATHS.has(relativePath) || pathname.endsWith('/data/donation-client-config.json');
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -82,7 +87,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  if (NETWORK_FIRST_PATHS.has(url.pathname) || url.pathname.endsWith('/data/donation-client-config.json')) {
+  if (isMutableAppAsset(url.pathname)) {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
