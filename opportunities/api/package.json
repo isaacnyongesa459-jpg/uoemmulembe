@@ -13,7 +13,9 @@
     "test": "node --test",
     "db:inspect": "node src/database/inspect-schema.mjs",
     "db:status": "node src/database/migrate-cli.mjs --status",
-    "db:migrate": "node src/database/migrate-cli.mjs"
+    "db:migrate": "node src/database/migrate-cli.mjs",
+    "db:import-pending": "node src/database/import-pending.mjs",
+    "db:review": "node src/database/review-cli.mjs"
   },
   "dependencies": {
     "cors": "2.8.6",

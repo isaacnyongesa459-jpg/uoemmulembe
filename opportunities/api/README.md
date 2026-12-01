@@ -4,7 +4,7 @@ This package is the backend source of truth for the separately hosted API. It is
 
 ## Delivered scope
 
-The service is a JavaScript/Node.js 22 Express API backed by managed MySQL. It exposes public read-only endpoints, a liveness check, a database readiness check, structured request/error logs, bounded query validation, exact-origin CORS, and per-instance rate limiting. The existing GitHub Pages site consumes the list and detail GET endpoints from its Opportunities page; the API itself remains read-only. No write, ingest, admin, authentication, or scheduler endpoints exist yet. The database starts without sample listings, so the public feed is empty until a reviewed ingestion workflow is built.
+The service is a JavaScript/Node.js 22 Express API backed by managed MySQL. It exposes public read-only endpoints, a liveness check, a database readiness check, structured request/error logs, bounded query validation, exact-origin CORS, and per-instance rate limiting. A separate CLI imports scraper candidates as `pending_verification`, and a separate operator CLI records explicit approve/reject/archive/reopen decisions; no public write or admin HTTP endpoints are exposed. The GitHub Pages site consumes only approved records.
 
 Public records are returned only when `status = 'active'`, `verified_at` is set, and a date deadline has not passed. Internal review notes, verification flags, candidate application URLs, source-management data, and suspicious-listing flags are not selected into public responses. A reviewer workflow must set the verified fields; discovery alone never publishes a record.
 
@@ -34,6 +34,8 @@ Database operations are deliberately separate from server startup:
 npm run db:inspect  # read-only table/column metadata; no application rows
 npm run db:status   # read-only migration-history check
 npm run db:migrate  # applies only unapplied additive CREATE TABLE migrations
+npm run db:import-pending -- --file=/path/to/pending-opportunities.json
+npm run db:review -- --id=<64-char-id> --action=approve --actor=<reviewer> --notes="Confirmed against the official provider page"
 ```
 
 Before the first migration, inspect the existing table/column metadata and migration status. `db:migrate` creates the migration ledger plus the tables in `migrations/`; it creates no sample/source/listing rows and contains no `DROP`, `TRUNCATE`, `DELETE`, `UPDATE`, or data-seeding statement. Development and published containers share the same managed database.
@@ -53,4 +55,4 @@ The deployment copy has its own WebDev-managed Git/checkpoint history. A change 
 
 ## Work intentionally left for later
 
-The separately approved backend foundation does not yet include compliant multi-source scheduled scraping, the ingestion/upsert path, expiration jobs, admin authentication/authorization, review actions/history endpoints, source/category management endpoints, or manual run controls. These features remain pending rather than being represented as complete. The public Pages UI is delivered separately and consumes only the read-only public API.
+The current workflow supports one compliant source, pending import, and auditable manual review. Multi-source scheduled scraping, expiration jobs, admin authentication/authorization, and HTTP review tools remain future work. The public Pages UI is delivered separately and consumes only the read-only public API.
