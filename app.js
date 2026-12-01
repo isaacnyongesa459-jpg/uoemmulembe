@@ -414,7 +414,11 @@
     return 'pending';
   }
 
-  amountRadios.forEach(radio => radio.addEventListener('change', () => { if (customAmount) customAmount.value = ''; }));
+  amountRadios.forEach(radio => radio.addEventListener('change', () => { if (customAmount) customAmount.value = radio.value; }));
+  if (customAmount) {
+    const selectedAmount = amountRadios.find(radio => radio.checked);
+    if (selectedAmount) customAmount.value = selectedAmount.value;
+  }
 
   donationButton?.addEventListener('click', async () => {
     if (!donationConfigReady) {
