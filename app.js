@@ -324,6 +324,7 @@
   const donationButton = donationCard?.querySelector('[data-donation-submit]');
   const paypalButton = donationCard?.querySelector('[data-paypal-submit]');
   const paypalButtons = donationCard?.querySelector('[data-paypal-buttons]');
+  const donationTotal = donationCard?.querySelector('[data-donation-total]');
   const donationStatus = document.querySelector('#donation-status');
   const customAmount = document.querySelector('#custom-amount');
   const phoneInput = document.querySelector('#donation-phone');
@@ -345,6 +346,12 @@
     if (messageNode) messageNode.textContent = message;
   }
 
+  function updateDonationTotal(total) {
+    if (!donationTotal) return;
+    const amountNode = donationTotal.querySelector('strong');
+    if (amountNode) amountNode.textContent = `KSh ${Number(total).toLocaleString('en-KE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  }
+
   async function loadDonationConfig() {
     if (!donationCard) return;
     try {
@@ -357,11 +364,15 @@
       if (api.protocol !== 'https:' || api.origin !== 'https://uoemulembe-api.onrender.com') throw new Error('Unexpected donation API origin');
       donationConfig = { enabled: config.enabled === true, apiBaseUrl: api.origin, currency: 'KES', minAmount: Number(config.minAmount) || 10, maxAmount: Number(config.maxAmount) || 1000000 };
       if (!donationConfig.enabled) throw new Error('Payment service is not connected.');
-      paypalConfig = await fetch(`${donationConfig.apiBaseUrl}/api/paypal/config`, { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(async response => {
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.success === false) throw new Error(result.error || 'PayPal configuration unavailable');
-        return result.data;
-      });
+      const [paypalResponse, totalResponse] = await Promise.all([
+        fetch(`${donationConfig.apiBaseUrl}/api/paypal/config`, { headers: { Accept: 'application/json' }, cache: 'no-store' }),
+        fetch(`${donationConfig.apiBaseUrl}/api/donations/summary`, { headers: { Accept: 'application/json' }, cache: 'no-store' }).catch(() => null),
+      ]);
+      const paypalResult = await paypalResponse.json().catch(() => ({}));
+      if (!paypalResponse.ok || paypalResult.success === false) throw new Error(paypalResult.error || 'PayPal configuration unavailable');
+      paypalConfig = paypalResult.data;
+      const totalResult = totalResponse ? await totalResponse.json().catch(() => ({})) : {};
+      if (totalResponse?.ok && totalResult.success !== false && Number.isFinite(Number(totalResult.data?.total))) updateDonationTotal(totalResult.data.total);
     } catch (error) {
       donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
       setDonationStatus('inactive', 'Payment service unavailable', 'No payment was initiated. Please try again later.');

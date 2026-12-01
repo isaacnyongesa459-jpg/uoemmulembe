@@ -726,6 +726,10 @@ body.has-js .page-content { animation: page-enter .32s var(--ease) both; }
 .donation-unavailable { display: inline-flex; align-items: center; gap: 6px; color: #746622; font-size: 6px; font-weight: 700; letter-spacing: .1em; }
 .donation-unavailable i { width: 6px; height: 6px; border-radius: 50%; background: #c49a17; }
 .donation-card > h2 { margin: 13px 0; font: 700 17px var(--display); }
+.donation-total { display: grid; gap: 2px; margin: 0 0 13px; padding: 10px 11px; border: 1px solid #e6dfb9; border-radius: 6px; background: #fffbed; }
+.donation-total span { color: #746622; font-size: 7px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.donation-total strong { color: #3f3b1c; font: 800 20px/1.15 var(--display); letter-spacing: -.04em; }
+.donation-total small { color: var(--muted); font-size: 7px; }
 .amount-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .amount-fieldset legend { margin-bottom: 7px; color: #67675e; font-size: 8px; font-weight: 600; }
 .amount-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
