@@ -378,9 +378,15 @@ def main() -> None:
     for required_text in ("verified opportunities", "pending or unverified", "No verified opportunities are available"):
         if required_text.lower() not in opportunities_html.lower() and required_text.lower() not in opportunities_js.lower():
             fail(f"the Opportunities page is missing its public verification/empty-state disclosure: {required_text}")
-    for required_contract in ("/api/v1/opportunities", "deadlineBefore", "pageSize", "credentials: 'omit'", "createTextNode", "textContent = String(text)", "applicationLink", "sourceLink", "/api/v1/opportunities/${encodeURIComponent(id)}"):
+    for required_contract in ("/api/v1/opportunities", "deadlineBefore", "pageSize", "credentials: 'omit'", "createTextNode", "textContent = String(text)", "applicationLink", "sourceLink", "searchParams.set('page'", "searchParams.set('pageSize'", "Only opportunity data is requested"):
         if required_contract not in opportunities_js:
             fail(f"the Opportunities UI is missing safe API integration behavior: {required_contract}")
+    for forbidden_activity_tracking in ("localStorage", "sessionStorage", "document.cookie", "sendBeacon", "analytics"):
+        if forbidden_activity_tracking in opportunities_js:
+            fail(f"the Opportunities UI must not store or transmit activity: {forbidden_activity_tracking}")
+    for user_parameter in ("searchParams.set('q'", "searchParams.set('category'", "searchParams.set('country'", "searchParams.set('deadlineBefore'", "searchParams.set('remote'"):
+        if user_parameter in opportunities_js:
+            fail(f"the Opportunities UI must not send user-derived filters: {user_parameter}")
     if "innerHTML" in opportunities_js or "pending_verification" in opportunities_js:
         fail("the public Opportunities renderer must not inject untrusted HTML or expose unverified candidates")
 
@@ -402,7 +408,7 @@ def main() -> None:
     print("PASS: official logo preserved; supplied portraits and budget PDF resolve and are integrated")
     print("PASS: supplied portrait filenames match their assigned roles; University delegate is separately recognized")
     print("PASS: relative PWA manifest, icons and offline-capable service worker are present")
-    print("PASS: Opportunities route is indexed, cached offline, and uses safe filtered list/detail API requests")
+    print("PASS: Opportunities route is indexed, cached offline, and filters loaded opportunity data locally without activity tracking")
     print("PASS: supplied Facebook link is consistent and uses safe external-link attributes")
     print("PASS: proposed income/allocation totals reconcile; actual financials remain unknown")
     print(f"PASS: all {len(gallery_manifest)} repository photo files are listed once with supported categories and no exact duplicates")
