@@ -3,12 +3,27 @@ const axios = require('axios');
 const configuredMode = (process.env.PAYPAL_MODE || process.env.PAYPAL_ENV || 'sandbox').trim().toLowerCase();
 const paypalMode = ['production', 'live'].includes(configuredMode) ? 'production' : 'sandbox';
 const base = paypalMode === 'production' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
-const currency = (process.env.PAYPAL_CURRENCY || 'KES').trim().toUpperCase();
+const donationCurrency = 'KES';
+const configuredCurrency = (process.env.PAYPAL_CURRENCY || 'KES').trim().toUpperCase();
+const checkoutCurrency = (process.env.PAYPAL_CHECKOUT_CURRENCY || (configuredCurrency === 'KES' ? 'USD' : configuredCurrency)).trim().toUpperCase();
+const kesToUsdRate = Number(process.env.PAYPAL_KES_TO_USD_RATE || 0.0077);
+
+const quote = amount => {
+  const sourceAmount = Number(amount);
+  if (!Number.isFinite(sourceAmount) || sourceAmount <= 0) throw Object.assign(new Error('Invalid PayPal donation amount'), { status: 422, code: 'PAYPAL_AMOUNT' });
+  if (checkoutCurrency === donationCurrency) return { sourceCurrency: donationCurrency, sourceAmount, currency: donationCurrency, amount: sourceAmount };
+  if (donationCurrency === 'KES' && checkoutCurrency === 'USD' && Number.isFinite(kesToUsdRate) && kesToUsdRate > 0) {
+    return { sourceCurrency: donationCurrency, sourceAmount, currency: checkoutCurrency, amount: Number((sourceAmount * kesToUsdRate).toFixed(2)), rate: kesToUsdRate };
+  }
+  throw Object.assign(new Error('PayPal currency conversion is not configured'), { status: 503, code: 'PAYPAL_FX_CONFIG' });
+};
 
 exports.clientConfig = () => ({
   enabled: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET),
   clientId: process.env.PAYPAL_CLIENT_ID || null,
-  currency,
+  currency: checkoutCurrency,
+  donationCurrency,
+  conversionRequired: checkoutCurrency !== donationCurrency,
   mode: paypalMode,
   returnUrlConfigured: Boolean(process.env.PAYPAL_RETURN_URL),
   cancelUrlConfigured: Boolean(process.env.PAYPAL_CANCEL_URL),
@@ -30,13 +45,14 @@ exports.token = async () => {
   }
 };
 
-exports.createOrder = async (amount, orderCurrency = currency) => {
+exports.createOrder = async amount => {
   const token = await exports.token();
+  const paymentQuote = quote(amount);
   try {
     const response = await axios.post(`${base}/v2/checkout/orders`, {
       intent: 'CAPTURE',
       purchase_units: [{
-        amount: { currency_code: orderCurrency, value: Number(amount).toFixed(2) },
+        amount: { currency_code: paymentQuote.currency, value: paymentQuote.amount.toFixed(2) },
       }],
       application_context: {
         return_url: process.env.PAYPAL_RETURN_URL,
@@ -48,7 +64,7 @@ exports.createOrder = async (amount, orderCurrency = currency) => {
       headers: { Authorization: `Bearer ${token}` },
       timeout: 20000,
     });
-    return response.data;
+    return { order: response.data, quote: paymentQuote };
   } catch (error) {
     const detail = error.response?.data?.details?.[0];
     if (error.response?.status === 422) {

@@ -9,12 +9,13 @@ exports.create = async (req, res, next) => {
     const donation = (await query('SELECT * FROM donations WHERE id=$1', [req.body.donationId])).rows[0];
     if (!donation) return fail(res, 404, 'Donation not found');
     if (donation.status !== 'pending') return fail(res, 409, 'This donation is no longer available for payment');
-    if (donation.currency !== svc.clientConfig().currency) return fail(res, 409, 'Donation currency is not supported by PayPal configuration');
+    if (donation.currency !== svc.clientConfig().donationCurrency) return fail(res, 409, 'Donation currency is not supported by PayPal configuration');
 
-    const order = await svc.createOrder(donation.amount, donation.currency);
+    const created = await svc.createOrder(donation.amount);
+    const order = created.order;
     await query(
       'INSERT INTO payment_transactions (donation_id,provider,external_id,status,amount,currency,raw_response) VALUES ($1,\'paypal\',$2,\'pending\',$3,$4,$5) ON CONFLICT (provider,external_id) DO NOTHING',
-      [donation.id, order.id, donation.amount, donation.currency, order],
+      [donation.id, order.id, donation.amount, donation.currency, { order, quote: created.quote }],
     );
     return ok(res, {
       orderId: order.id,
@@ -23,6 +24,7 @@ exports.create = async (req, res, next) => {
     });
   } catch (error) {
     if (error.code === 'PAYPAL_ORDER_REJECTED') return fail(res, 422, 'PayPal rejected this checkout configuration.', { providerCode: error.providerCode });
+    if (error.code === 'PAYPAL_FX_CONFIG') return fail(res, 503, 'PayPal currency conversion is not configured on the backend.');
     return next(error);
   }
 };
@@ -36,10 +38,11 @@ exports.capture = async (req, res, next) => {
 
     const result = await svc.capture(req.body.orderId);
     const capture = result.purchase_units?.[0]?.payments?.captures?.[0];
+    const expectedQuote = transaction.raw_response?.quote || { amount: transaction.amount, currency: transaction.currency };
     const capturedAmount = capture?.amount?.value;
     const capturedCurrency = capture?.amount?.currency_code;
-    const amountMatches = capturedAmount !== undefined && Number(capturedAmount) === Number(transaction.amount);
-    const currencyMatches = capturedCurrency === transaction.currency;
+    const amountMatches = capturedAmount !== undefined && Number(capturedAmount) === Number(expectedQuote.amount);
+    const currencyMatches = capturedCurrency === expectedQuote.currency;
     if (!amountMatches || !currencyMatches) {
       return fail(res, 409, 'PayPal payment details did not match the donation');
     }

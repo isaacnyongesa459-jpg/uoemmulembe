@@ -524,7 +524,7 @@
   }
 
   async function setupPayPal() {
-    if (!paypalButtons || !paypalConfig?.enabled || !paypalConfig.clientId || paypalConfig.currency !== donationConfig.currency) { if (paypalButton) paypalButton.hidden = false; return; }
+    if (!paypalButtons || !paypalConfig?.enabled || !paypalConfig.clientId || !paypalConfig.currency) { if (paypalButton) paypalButton.hidden = false; return; }
     try {
       const paypal = await loadPayPalSdk(paypalConfig.clientId, paypalConfig.currency);
       await paypal.Buttons({
