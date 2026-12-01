@@ -10,6 +10,8 @@ exports.clientConfig = () => ({
   clientId: process.env.PAYPAL_CLIENT_ID || null,
   currency,
   mode: paypalMode,
+  returnUrlConfigured: Boolean(process.env.PAYPAL_RETURN_URL),
+  cancelUrlConfigured: Boolean(process.env.PAYPAL_CANCEL_URL),
 });
 
 exports.token = async () => {
@@ -30,22 +32,34 @@ exports.token = async () => {
 
 exports.createOrder = async (amount, orderCurrency = currency) => {
   const token = await exports.token();
-  const response = await axios.post(`${base}/v2/checkout/orders`, {
-    intent: 'CAPTURE',
-    purchase_units: [{
-      amount: { currency_code: orderCurrency, value: Number(amount).toFixed(2) },
-    }],
-    application_context: {
-      return_url: process.env.PAYPAL_RETURN_URL,
-      cancel_url: process.env.PAYPAL_CANCEL_URL,
-      user_action: 'PAY_NOW',
-      shipping_preference: 'NO_SHIPPING',
-    },
-  }, {
-    headers: { Authorization: `Bearer ${token}` },
-    timeout: 20000,
-  });
-  return response.data;
+  try {
+    const response = await axios.post(`${base}/v2/checkout/orders`, {
+      intent: 'CAPTURE',
+      purchase_units: [{
+        amount: { currency_code: orderCurrency, value: Number(amount).toFixed(2) },
+      }],
+      application_context: {
+        return_url: process.env.PAYPAL_RETURN_URL,
+        cancel_url: process.env.PAYPAL_CANCEL_URL,
+        user_action: 'PAY_NOW',
+        shipping_preference: 'NO_SHIPPING',
+      },
+    }, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 20000,
+    });
+    return response.data;
+  } catch (error) {
+    const detail = error.response?.data?.details?.[0];
+    if (error.response?.status === 422) {
+      throw Object.assign(new Error('PayPal rejected the order configuration'), {
+        status: 422,
+        code: 'PAYPAL_ORDER_REJECTED',
+        providerCode: detail?.issue || error.response?.data?.name || 'UNSPECIFIED',
+      });
+    }
+    throw error;
+  }
 };
 
 exports.capture = async orderId => {

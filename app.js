@@ -434,7 +434,10 @@
       clearTimeout(timeout);
     }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok || result.success === false) throw new Error(result.error || `Payment service returned ${response.status}`);
+    if (!response.ok || result.success === false) {
+      const providerCode = result.details?.providerCode ? ` (${result.details.providerCode})` : '';
+      throw new Error(`${result.error || `Payment service returned ${response.status}`}${providerCode}`);
+    }
     return result.data;
   }
 

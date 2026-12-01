@@ -22,6 +22,7 @@ exports.create = async (req, res, next) => {
       status: order.status,
     });
   } catch (error) {
+    if (error.code === 'PAYPAL_ORDER_REJECTED') return fail(res, 422, 'PayPal rejected this checkout configuration.', { providerCode: error.providerCode });
     return next(error);
   }
 };
