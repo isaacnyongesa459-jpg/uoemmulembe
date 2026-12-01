@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'uoem-mulembe-';
-const CACHE_NAME = `${CACHE_PREFIX}shell-v3`;
+const CACHE_NAME = `${CACHE_PREFIX}shell-v4`;
 const GALLERY_PHOTOS = [
   './1795606862985.jpg',
   './1795606866383.jpg',
@@ -52,6 +52,12 @@ const APP_SHELL = [
   './data/donation-client-config.json',
   './data/opportunities-client-config.json'
 ];
+const NETWORK_FIRST_PATHS = new Set([
+  '/app.js',
+  '/styles.css',
+  '/donations.html',
+  '/data/donation-client-config.json'
+]);
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -76,7 +82,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  if (url.pathname.endsWith('/data/donation-client-config.json')) {
+  if (NETWORK_FIRST_PATHS.has(url.pathname) || url.pathname.endsWith('/data/donation-client-config.json')) {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);

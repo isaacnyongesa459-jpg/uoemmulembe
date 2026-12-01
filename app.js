@@ -328,6 +328,7 @@
   const phoneInput = document.querySelector('#donation-phone');
   const amountRadios = [...document.querySelectorAll('input[name="suggestedAmount"]')];
   let donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
+  let donationConfigReady = false;
 
   function setDonationStatus(state, title, message) {
     if (!donationStatus) return;
@@ -357,8 +358,10 @@
       }
     } catch (error) {
       donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
-      setDonationStatus('inactive', 'Inactive', 'Payment service is not connected; no payment can be made.');
+      setDonationStatus('inactive', 'Payment service is not connected; no payment can be made.');
       console.error(error);
+    } finally {
+      donationConfigReady = true;
     }
   }
 
@@ -414,6 +417,10 @@
   amountRadios.forEach(radio => radio.addEventListener('change', () => { if (customAmount) customAmount.value = ''; }));
 
   donationButton?.addEventListener('click', async () => {
+    if (!donationConfigReady) {
+      setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.');
+      return;
+    }
     const amount = validateAmountAndPhone(true);
     if (!amount) return;
     if (!donationConfig.enabled) { setDonationStatus('inactive', 'Inactive', 'Payments are not connected. No payment was initiated.'); return; }
@@ -434,6 +441,10 @@
   });
 
   paypalButton?.addEventListener('click', async () => {
+    if (!donationConfigReady) {
+      setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.');
+      return;
+    }
     const amount = validateAmountAndPhone(false);
     if (!amount) return;
     paypalButton.disabled = true;
