@@ -30,7 +30,7 @@ Set `DB_SSL=true` for Render PostgreSQL. Set `FRONTEND_ORIGIN` to the exact HTTP
 
 ## Frontend connection
 
-The current static frontend remains deliberately inactive: `data/donation-client-config.json` must stay disabled until this service has been deployed and tested. After the API is live, configure that file with the API endpoint contract documented in `docs/daraja-integration.md`; never place Daraja, PayPal, database, or JWT secrets in the static site.
+The static frontend is configured with the public HTTPS API origin in `data/donation-client-config.json`. Keep only the endpoint, currency, limits and public request contract there; never place Daraja, PayPal, database, JWT secrets or payment PINs in the static site. Provider credentials and callback configuration must be verified in the Render environment before advertising a provider as live.
 
 Typical flow: `POST /api/donations` creates a pending KES donation, then an authenticated client calls `/api/mpesa/stkpush` or `/api/paypal/create-order`. The API only changes a donation to `successful` after a verified provider result. PayPal webhook delivery requires a configured `PAYPAL_WEBHOOK_ID` and REST signature verification.
 
@@ -62,4 +62,4 @@ For PayPal sandbox, create sandbox REST app credentials, set `PAYPAL_MODE=sandbo
 - [ ] M-Pesa callback is reachable over HTTPS and successful status comes only from a callback result code of 0.
 - [ ] PayPal webhook signature verification succeeds and duplicate transmission IDs are ignored.
 - [ ] No `.env`, credentials, access tokens, or database URLs are committed.
-- [ ] Only after the provider sandbox checks pass should the static frontend configuration be enabled.
+- [ ] Only after each provider's live or sandbox checks pass should that provider be advertised as available on the static frontend.

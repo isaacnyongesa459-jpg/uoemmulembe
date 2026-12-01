@@ -15,11 +15,11 @@ The shared template, route metadata and page fragments live under `src/`. Run `p
 
 `data/gallery-manifest.json` is the curated, committed image list required by static hosting. It covers the 17 discovered uploaded photographs across the repository, with branding/app-icon files excluded. The validator requires exact correspondence between this manifest and repository photo files, rejects exact duplicate image content, verifies supplied role mappings and ensures the generated page includes every photo once. The build emits image cards so the gallery remains useful without JavaScript; JavaScript adds category filters and the accessible full-screen lightbox.
 
-The service worker cache was revised for the Donations route, gallery manifest, disabled donation configuration and all 17 gallery photographs. The donation configuration is fetched network-first while online and falls back to its last cached copy offline, so an endpoint/configuration change is not indefinitely masked by a stale shell cache. The PWA still serves the site under `/uoemmulembe/`, using relative manifest paths and standalone display. As with any offline shell, the first successful online installation is needed before offline viewing. Very large original photographs increase first-install download size; originals are deliberately kept unchanged.
+The service worker cache was revised for the Donations route, gallery manifest, donation configuration and all 17 gallery photographs. The donation configuration is fetched network-first while online and falls back to its last cached copy offline, so an endpoint/configuration change is not indefinitely masked by a stale shell cache. The PWA still serves the site under `/uoemmulembe/`, using relative manifest paths and standalone display. As with any offline shell, the first successful online installation is needed before offline viewing. Very large original photographs increase first-install download size; originals are deliberately kept unchanged.
 
-## M-Pesa processing is not connected
+## Donation processing
 
-The donation UI is deliberately inactive on GitHub Pages: `data/donation-client-config.json` has `enabled: false` and an empty endpoint, so the client sends no donation request and does not simulate success. See [`daraja-integration.md`](daraja-integration.md) for the request/response contract and required backend security work. A static-site deployment cannot hold Daraja secrets, securely initiate STK Push or verify callbacks. Do not set the client enabled flag until a secure HTTPS backend exists, is configured and has passed provider sandbox and operational testing.
+The donation UI is enabled on GitHub Pages through the separate HTTPS API configured in `data/donation-client-config.json`. The static site contains no Daraja, PayPal, database or JWT secrets and never asks for an M-Pesa PIN. The backend creates pending donations, initiates provider requests and changes payment status only after provider confirmation. M-Pesa configuration is live; PayPal requires a matching live PayPal app credential pair and `PAYPAL_MODE=live` or `PAYPAL_MODE=production` in Render.
 
 ## Preserved content
 
@@ -36,4 +36,4 @@ node --check app.js
 node --check service-worker.js
 ```
 
-Browser checks should include the direct routes at phone/tablet/desktop widths, category filters, full-size dialog controls, donation input/inactive response with network inspection confirming no request, budget PDF links, service-worker activation/cache, and offline route/image access. Live Pages availability and the Actions run must be verified after pushing; local checks alone do not prove publication.
+Browser checks should include the direct routes at phone/tablet/desktop widths, category filters, full-size dialog controls, donation amount selection, provider initiation states, budget PDF links, service-worker activation/cache, and offline route/image access. Live Pages availability and the Actions run must be verified after pushing; local checks alone do not prove publication.
