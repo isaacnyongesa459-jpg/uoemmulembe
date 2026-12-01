@@ -360,6 +360,8 @@ def main() -> None:
     for required_text in ("Support MULEMBE Union", "SECURE", "Payments are processed securely", "Never enter or share your M-Pesa PIN", "Pending", "Successful", "Failed", "PayPal"):
         if required_text.lower() not in donations_html.lower():
             fail(f"donation UI is missing its secure payment disclosure or status: {required_text}")
+    if "data-paypal-buttons" not in donations_html or "paypal.com/sdk/js" not in (ROOT / "app.js").read_text(encoding="utf-8"):
+        fail("donation UI must include PayPal Smart Buttons with a guarded SDK loader")
     client_js = (ROOT / "app.js").read_text(encoding="utf-8")
     if "donationConfig.enabled" not in client_js or "!donationConfig.apiBaseUrl" not in client_js or "data/donation-client-config.json" not in client_js:
         fail("donation client must explicitly gate requests behind the configured HTTPS API")

@@ -16,7 +16,12 @@
     <div class="donation-field"><label for="custom-amount">Or enter a custom amount (KSh)</label><input id="custom-amount" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter whole shillings"></div>
     <div class="donation-field"><label for="donation-phone">Kenyan phone number</label><input id="donation-phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="0712345678 or +254712345678" pattern="(?:\+?254|0)(?:7|1)[0-9]{8}" maxlength="13" aria-describedby="phone-hint"><small id="phone-hint">Enter a Safaricom-compatible Kenyan mobile number (for example, 0712345678).</small></div>
     <button class="button button-primary donation-submit" type="button" data-donation-submit>Donate with M-Pesa <span aria-hidden="true">→</span></button>
-    <button class="button donation-submit" type="button" data-paypal-submit>Continue with PayPal <span aria-hidden="true">→</span></button>
+    <div class="paypal-checkout" aria-labelledby="paypal-title">
+      <h3 id="paypal-title">Pay securely with PayPal</h3>
+      <div data-paypal-buttons aria-label="PayPal checkout buttons"></div>
+      <button class="button donation-submit paypal-fallback" type="button" data-paypal-submit hidden>Continue with PayPal <span aria-hidden="true">→</span></button>
+      <small class="paypal-help">PayPal checkout opens securely. The donation is recorded only after the backend verifies capture.</small>
+    </div>
     <p class="donation-disclosure" id="donation-disclosure"><strong>Payments are processed securely.</strong> M-Pesa prompts and PayPal checkout happen through the hosted payment providers; never enter an M-Pesa PIN here.</p>
     <div class="payment-status" id="donation-status" role="status" aria-live="polite" aria-atomic="true"><span class="status-indicator" aria-hidden="true"></span><span><strong>Inactive</strong><small>No transaction has been started.</small></span></div>
     <div class="future-status" aria-label="Status types supported after secure integration"><span>Pending</span><span>Successful</span><span>Failed</span><small>Backend-reported statuses only</small></div>

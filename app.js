@@ -323,17 +323,20 @@
   const donationCard = document.querySelector('#donation-form');
   const donationButton = donationCard?.querySelector('[data-donation-submit]');
   const paypalButton = donationCard?.querySelector('[data-paypal-submit]');
+  const paypalButtons = donationCard?.querySelector('[data-paypal-buttons]');
   const donationStatus = document.querySelector('#donation-status');
   const customAmount = document.querySelector('#custom-amount');
   const phoneInput = document.querySelector('#donation-phone');
   const amountRadios = [...document.querySelectorAll('input[name="suggestedAmount"]')];
   let donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
+  let paypalConfig = null;
   let donationConfigReady = false;
+  let paypalOrderId = null;
 
   function setDonationStatus(state, title, message) {
     if (!donationStatus) return;
     donationStatus.dataset.state = state;
-    donationStatus.classList.remove('is-pending', 'is-successful', 'is-failed', 'is-unavailable');
+    donationStatus.classList.remove('is-pending', 'is-successful', 'is-failed', 'is-unavailable', 'is-invalid');
     if (state !== 'inactive') donationStatus.classList.add(`is-${state}`);
     const titleNode = donationStatus.querySelector('strong');
     const messageNode = donationStatus.querySelector('small');
@@ -352,16 +355,19 @@
       const api = new URL(apiBaseUrl);
       if (api.protocol !== 'https:' || api.origin !== 'https://uoemulembe-api.onrender.com') throw new Error('Unexpected donation API origin');
       donationConfig = { enabled: config.enabled === true, apiBaseUrl: api.origin, currency: 'KES', minAmount: Number(config.minAmount) || 10, maxAmount: Number(config.maxAmount) || 1000000 };
-      if (!donationConfig.enabled || !donationConfig.apiBaseUrl) {
-        donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
-        setDonationStatus('inactive', 'Inactive', 'No transaction has been started.');
-      }
+      if (!donationConfig.enabled) throw new Error('Payment service is not connected.');
+      paypalConfig = await fetch(`${donationConfig.apiBaseUrl}/api/paypal/config`, { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success === false) throw new Error(result.error || 'PayPal configuration unavailable');
+        return result.data;
+      });
     } catch (error) {
       donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
-      setDonationStatus('inactive', 'Payment service is not connected; no payment can be made.');
+      setDonationStatus('inactive', 'Payment service unavailable', 'No payment was initiated. Please try again later.');
       console.error(error);
     } finally {
       donationConfigReady = true;
+      await setupPayPal();
     }
   }
 
@@ -415,19 +421,12 @@
   }
 
   amountRadios.forEach(radio => radio.addEventListener('change', () => { if (customAmount) customAmount.value = radio.value; }));
-  if (customAmount) {
-    const selectedAmount = amountRadios.find(radio => radio.checked);
-    if (selectedAmount) customAmount.value = selectedAmount.value;
-  }
+  if (customAmount) { const selectedAmount = amountRadios.find(radio => radio.checked); if (selectedAmount) customAmount.value = selectedAmount.value; }
 
   donationButton?.addEventListener('click', async () => {
-    if (!donationConfigReady) {
-      setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.');
-      return;
-    }
+    if (!donationConfigReady) { setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.'); return; }
     const amount = validateAmountAndPhone(true);
     if (!amount) return;
-    if (!donationConfig.enabled) { setDonationStatus('inactive', 'Inactive', 'Payments are not connected. No payment was initiated.'); return; }
     donationButton.disabled = true;
     setDonationStatus('pending', 'Connecting securely', 'The backend has not yet confirmed a payment request.');
     try {
@@ -436,46 +435,84 @@
       setDonationStatus('pending', 'Prompt sent', 'Check your phone and complete the M-Pesa prompt. Never share your PIN here.');
       const status = await pollMpesa(push.checkoutRequestId);
       setDonationStatus(status, status === 'successful' ? 'Successful' : status === 'failed' ? 'Failed' : 'Still pending', status === 'successful' ? 'The backend reports a verified donation.' : status === 'failed' ? 'The payment did not complete.' : 'The payment is still pending; check again later.');
-    } catch (error) {
-      setDonationStatus('unavailable', 'Unable to connect', error.message || 'No verified response was received.');
-      console.error(error);
-    } finally {
-      donationButton.disabled = false;
-    }
+    } catch (error) { setDonationStatus('unavailable', 'Unable to connect', error.message || 'No verified response was received.'); console.error(error); }
+    finally { donationButton.disabled = false; }
   });
 
-  paypalButton?.addEventListener('click', async () => {
-    if (!donationConfigReady) {
-      setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.');
-      return;
-    }
+  async function createPayPalOrder() {
     const amount = validateAmountAndPhone(false);
-    if (!amount) return;
+    if (!amount) throw new Error('Please correct the donation amount.');
+    const donation = await createDonation(amount);
+    const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
+    paypalOrderId = order.orderId;
+    sessionStorage.setItem('mulembe_paypal_order', paypalOrderId);
+    return paypalOrderId;
+  }
+
+  async function createPayPalRedirectOrder() {
+    const amount = validateAmountAndPhone(false);
+    if (!amount) throw new Error('Please correct the donation amount.');
+    const donation = await createDonation(amount);
+    const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
+    paypalOrderId = order.orderId;
+    sessionStorage.setItem('mulembe_paypal_order', paypalOrderId);
+    return order;
+  }
+
+  async function capturePayPalOrder(orderId) {
+    const result = await apiRequest('/api/paypal/capture-order', { method: 'POST', body: JSON.stringify({ orderId }) });
+    if (result.status !== 'successful') throw new Error('PayPal did not confirm a completed payment.');
+    sessionStorage.removeItem('mulembe_paypal_order');
+    setDonationStatus('successful', 'Successful', 'The backend reports a verified PayPal donation.');
+  }
+
+  async function cancelPayPalOrder(orderId) {
+    if (!orderId) return;
+    try { await apiRequest('/api/paypal/cancel-order', { method: 'POST', body: JSON.stringify({ orderId }) }); } catch (error) { console.warn('PayPal cancellation could not be recorded.', error); }
+    sessionStorage.removeItem('mulembe_paypal_order');
+  }
+
+  function loadPayPalSdk(clientId, currency) {
+    return new Promise((resolve, reject) => {
+      if (window.paypal) return resolve(window.paypal);
+      const script = document.createElement('script');
+      script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(currency)}&intent=capture&components=buttons`;
+      script.onload = () => window.paypal ? resolve(window.paypal) : reject(new Error('PayPal SDK did not load.'));
+      script.onerror = () => reject(new Error('PayPal SDK could not load.'));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function setupPayPal() {
+    if (!paypalButtons || !paypalConfig?.enabled || !paypalConfig.clientId || paypalConfig.currency !== donationConfig.currency) { if (paypalButton) paypalButton.hidden = false; return; }
+    try {
+      const paypal = await loadPayPalSdk(paypalConfig.clientId, paypalConfig.currency);
+      await paypal.Buttons({
+        style: { layout: 'vertical', shape: 'rect', label: 'paypal' },
+        createOrder: createPayPalOrder,
+        onApprove: async data => { setDonationStatus('pending', 'Confirming PayPal', 'Verifying the PayPal payment with the backend.'); try { await capturePayPalOrder(data.orderID); } catch (error) { setDonationStatus('failed', 'Payment not confirmed', error.message || 'PayPal capture failed.'); console.error(error); } },
+        onCancel: async data => { await cancelPayPalOrder(data.orderID || paypalOrderId); setDonationStatus('failed', 'Cancelled', 'No donation was completed.'); },
+        onError: error => { setDonationStatus('unavailable', 'PayPal unavailable', 'PayPal could not complete this checkout. No successful donation was recorded.'); console.error(error); },
+      }).render(paypalButtons);
+      if (paypalButton) paypalButton.hidden = true;
+    } catch (error) { if (paypalButton) paypalButton.hidden = false; console.error(error); }
+  }
+
+  paypalButton?.addEventListener('click', async () => {
+    if (!donationConfigReady) { setDonationStatus('pending', 'Connecting securely', 'Checking the secure payment service. Please try again in a moment.'); return; }
     paypalButton.disabled = true;
     setDonationStatus('pending', 'Opening PayPal', 'Preparing a secure PayPal checkout.');
-    try {
-      const donation = await createDonation(amount);
-      const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
-      if (!order.approvalUrl) throw new Error('PayPal did not return an approval URL.');
-      sessionStorage.setItem('mulembe_paypal_order', order.orderId);
-      window.location.assign(order.approvalUrl);
-    } catch (error) {
-      setDonationStatus('unavailable', 'Unable to connect', error.message || 'PayPal checkout could not be started.');
-      paypalButton.disabled = false;
-    }
+    try { const order = await createPayPalRedirectOrder(); if (!order.approvalUrl) throw new Error('PayPal did not return an approval URL.'); window.location.assign(order.approvalUrl); } catch (error) { setDonationStatus('unavailable', 'Unable to connect', error.message || 'PayPal checkout could not be started.'); paypalButton.disabled = false; }
   });
 
   async function captureReturnedPayPalOrder() {
-    const orderId = new URLSearchParams(window.location.search).get('token');
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('token');
+    const cancelled = params.get('paypal') === 'cancelled' || params.has('cancel');
+    if (cancelled) { await cancelPayPalOrder(sessionStorage.getItem('mulembe_paypal_order')); setDonationStatus('failed', 'Cancelled', 'No donation was completed.'); window.history.replaceState({}, document.title, window.location.pathname); return; }
     if (!orderId || !donationCard) return;
     setDonationStatus('pending', 'Confirming PayPal', 'Verifying the PayPal payment with the backend.');
-    try {
-      const result = await apiRequest('/api/paypal/capture-order', { method: 'POST', body: JSON.stringify({ orderId }) });
-      const status = result.status === 'successful' ? 'successful' : 'failed';
-      setDonationStatus(status, status === 'successful' ? 'Successful' : 'Failed', status === 'successful' ? 'The backend reports a verified donation.' : 'The PayPal payment did not complete.');
-      sessionStorage.removeItem('mulembe_paypal_order');
-      window.history.replaceState({}, document.title, window.location.pathname);
-    } catch (error) { setDonationStatus('unavailable', 'Unable to confirm', error.message || 'PayPal confirmation failed.'); }
+    try { await capturePayPalOrder(orderId); window.history.replaceState({}, document.title, window.location.pathname); } catch (error) { setDonationStatus('failed', 'Unable to confirm', error.message || 'PayPal confirmation failed.'); }
   }
   loadDonationConfig();
   captureReturnedPayPalOrder();
