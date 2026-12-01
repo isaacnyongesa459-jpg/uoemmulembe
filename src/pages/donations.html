@@ -18,6 +18,7 @@
     <button class="button button-primary donation-submit" type="button" data-donation-submit>Donate with M-Pesa <span aria-hidden="true">→</span></button>
     <div class="paypal-checkout" aria-labelledby="paypal-title">
       <h3 id="paypal-title">Pay securely with PayPal</h3>
+      <div class="donation-field paypal-email-field"><label for="paypal-email">Email for your PayPal donation</label><input id="paypal-email" type="email" autocomplete="email" inputmode="email" placeholder="you@gmail.com" aria-describedby="paypal-email-hint"><small id="paypal-email-hint">Optional. PayPal may still ask you to sign in or enter an email during checkout.</small></div>
       <div data-paypal-buttons aria-label="PayPal checkout buttons"></div>
       <button class="button donation-submit paypal-fallback" type="button" data-paypal-submit hidden>Continue with PayPal <span aria-hidden="true">→</span></button>
       <small class="paypal-help">PayPal checkout opens securely. The donation is recorded only after the backend verifies capture.</small>

@@ -327,6 +327,7 @@
   const donationStatus = document.querySelector('#donation-status');
   const customAmount = document.querySelector('#custom-amount');
   const phoneInput = document.querySelector('#donation-phone');
+  const paypalEmail = document.querySelector('#paypal-email');
   const amountRadios = [...document.querySelectorAll('input[name="suggestedAmount"]')];
   let donationConfig = { enabled: false, apiBaseUrl: '', currency: 'KES', minAmount: 10, maxAmount: 1000000 };
   let paypalConfig = null;
@@ -382,6 +383,17 @@
     return phone.startsWith('+254') ? phone.slice(1) : phone.startsWith('0') ? `254${phone.slice(1)}` : phone;
   }
 
+  function validatedPayPalEmail() {
+    const email = paypalEmail?.value.trim() || '';
+    if (!email) return '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setDonationStatus('invalid', 'Check the email address', 'Enter a valid Gmail or other email address, or leave it blank.');
+      paypalEmail?.focus();
+      return null;
+    }
+    return email;
+  }
+
   function validateAmountAndPhone(requirePhone = true) {
     const amount = donationAmount();
     if (!Number.isSafeInteger(amount) || amount < donationConfig.minAmount || amount > donationConfig.maxAmount) {
@@ -399,14 +411,24 @@
 
   async function apiRequest(path, options = {}) {
     if (!donationConfig.enabled || !donationConfig.apiBaseUrl) throw new Error('Payment service is not connected.');
-    const response = await fetch(`${donationConfig.apiBaseUrl}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(options.headers || {}) } });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+      response = await fetch(`${donationConfig.apiBaseUrl}${path}`, { ...options, signal: controller.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(options.headers || {}) } });
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('The payment service took too long to respond. Please try again.');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     const result = await response.json().catch(() => ({}));
     if (!response.ok || result.success === false) throw new Error(result.error || `Payment service returned ${response.status}`);
     return result.data;
   }
 
-  async function createDonation(amount) {
-    return apiRequest('/api/donations', { method: 'POST', body: JSON.stringify({ amount, currency: donationConfig.currency, anonymous: true, purpose: 'MULEMBE_UNION_DONATION' }) });
+  async function createDonation(amount, email = '') {
+    return apiRequest('/api/donations', { method: 'POST', body: JSON.stringify({ amount, currency: donationConfig.currency, anonymous: true, purpose: 'MULEMBE_UNION_DONATION', ...(email ? { email } : {}) }) });
   }
 
   async function pollMpesa(checkoutRequestId) {
@@ -428,11 +450,11 @@
     const amount = validateAmountAndPhone(true);
     if (!amount) return;
     donationButton.disabled = true;
-    setDonationStatus('pending', 'Connecting securely', 'The backend has not yet confirmed a payment request.');
+    setDonationStatus('pending', 'Processing M-Pesa', 'Sending the secure payment prompt to your phone. Please wait.');
     try {
       const donation = await createDonation(amount);
       const push = await apiRequest('/api/mpesa/stkpush', { method: 'POST', body: JSON.stringify({ donationId: donation.id, phone: normalizedPhone() }) });
-      setDonationStatus('pending', 'Prompt sent', 'Check your phone and complete the M-Pesa prompt. Never share your PIN here.');
+      setDonationStatus('pending', 'Processing M-Pesa', 'The prompt was accepted by Safaricom. Check your phone and complete it. Never share your PIN here.');
       const status = await pollMpesa(push.checkoutRequestId);
       setDonationStatus(status, status === 'successful' ? 'Successful' : status === 'failed' ? 'Failed' : 'Still pending', status === 'successful' ? 'The backend reports a verified donation.' : status === 'failed' ? 'The payment did not complete.' : 'The payment is still pending; check again later.');
     } catch (error) { setDonationStatus('unavailable', 'Unable to connect', error.message || 'No verified response was received.'); console.error(error); }
@@ -442,7 +464,9 @@
   async function createPayPalOrder() {
     const amount = validateAmountAndPhone(false);
     if (!amount) throw new Error('Please correct the donation amount.');
-    const donation = await createDonation(amount);
+    const email = validatedPayPalEmail();
+    if (email === null) throw new Error('Please correct the email address.');
+    const donation = await createDonation(amount, email);
     const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
     paypalOrderId = order.orderId;
     sessionStorage.setItem('mulembe_paypal_order', paypalOrderId);
@@ -452,7 +476,9 @@
   async function createPayPalRedirectOrder() {
     const amount = validateAmountAndPhone(false);
     if (!amount) throw new Error('Please correct the donation amount.');
-    const donation = await createDonation(amount);
+    const email = validatedPayPalEmail();
+    if (email === null) throw new Error('Please correct the email address.');
+    const donation = await createDonation(amount, email);
     const order = await apiRequest('/api/paypal/create-order', { method: 'POST', body: JSON.stringify({ donationId: donation.id }) });
     paypalOrderId = order.orderId;
     sessionStorage.setItem('mulembe_paypal_order', paypalOrderId);
