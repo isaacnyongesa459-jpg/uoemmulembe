@@ -127,15 +127,12 @@
 
   function filterAndSort() {
     const values = new FormData(form);
-    const query = String(values.get('q') || '').trim().toLowerCase();
     const category = String(values.get('category') || '').trim();
     const country = String(values.get('country') || '').trim().toLowerCase();
     const deadlineBefore = String(values.get('deadlineBefore') || '').trim();
     const remote = String(values.get('remote') || '').trim();
     const sort = String(values.get('sort') || 'newest');
     const filtered = allOpportunities.filter(record => {
-      const searchable = [record.title, record.organization, record.description, record.location, record.category, record.fundingDetails].filter(Boolean).join(' ').toLowerCase();
-      if (query && !searchable.includes(query)) return false;
       if (category && record.category !== category) return false;
       if (country && !String(record.location || '').toLowerCase().includes(country)) return false;
       if (deadlineBefore && (!record.deadline || record.deadline > deadlineBefore)) return false;
@@ -163,7 +160,7 @@
     if (count) count.textContent = `${filtered.length} verified ${filtered.length === 1 ? 'opportunity' : 'opportunities'} loaded privately in this browser`;
     if (!visible.length) {
       pagination.hidden = true;
-      const hasFilters = [...new FormData(form).values()].some(value => String(value).trim());
+      const hasFilters = ['category', 'country', 'deadlineBefore', 'remote'].some(name => String(new FormData(form).get(name) || '').trim());
       setStatus(hasFilters ? 'No verified opportunities match these filters. Try different criteria or clear the filters.' : 'No verified opportunities are available right now. Pending or unverified listings are not published. Please check back later.', 'empty');
     } else {
       const fragment = document.createDocumentFragment();
