@@ -13,7 +13,7 @@ psql "$DATABASE_URL" -f database/schema.sql
 npm start
 ```
 
-`GET /api/health` does not require the database. `GET /api/ready` verifies the database connection. Run `npm test` for the automated HTTP smoke tests.
+`GET /api/health` verifies the database connection and returns HTTP 503 with `database: unavailable` until the schema/database is reachable. `GET /api/ready` is also available as a readiness probe. Run `npm test` for the automated HTTP smoke tests.
 
 ## Render
 
@@ -48,9 +48,9 @@ Do not expose this operation as a public endpoint.
 
 ## Sandbox testing
 
-For M-Pesa sandbox, obtain Daraja sandbox credentials, use `MPESA_ENV=sandbox`, set the sandbox shortcode/passkey, and expose `POST /api/mpesa/callback` on a public HTTPS Render URL. Use a sandbox-supported phone number. Initiation is not proof of payment; verify the callback record and transaction status.
+For M-Pesa sandbox, obtain Daraja sandbox credentials, use `MPESA_ENVIRONMENT=sandbox`, set the sandbox shortcode/passkey, and expose `POST /api/mpesa/callback` on a public HTTPS Render URL. Use a sandbox-supported phone number. Initiation is not proof of payment; verify the callback record and transaction status.
 
-For PayPal sandbox, create sandbox REST app credentials, set `PAYPAL_ENV=sandbox`, configure the return/cancel URLs and the PayPal webhook URL as `https://<render-host>/api/paypal/webhook`. Copy the webhook ID into `PAYPAL_WEBHOOK_ID`, subscribe to the relevant payment events, create an order, approve it with a sandbox buyer, and capture it. Do not use production credentials during development.
+For PayPal sandbox, create sandbox REST app credentials, set `PAYPAL_MODE=sandbox`, configure the return/cancel URLs and the PayPal webhook URL as `https://<render-host>/api/paypal/webhook`. Copy the webhook ID into `PAYPAL_WEBHOOK_ID`, subscribe to the relevant payment events, create an order, approve it with a sandbox buyer, and capture it. Do not use production credentials during development.
 
 ## Verification checklist
 
