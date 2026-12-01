@@ -1,0 +1,4 @@
+const { query } = require('../config/db');
+exports.create = async ({ userId, donorId, amount, currency, purpose, anonymous }) => (await query(`INSERT INTO donations (user_id,donor_id,amount,currency,purpose,anonymous,status) VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING *`, [userId || null, donorId || null, amount, currency, purpose || null, anonymous])).rows[0];
+exports.findById = async (id) => (await query(`SELECT d.*, row_to_json(dr) AS donor FROM donations d LEFT JOIN donors dr ON dr.id=d.donor_id WHERE d.id=$1`, [id])).rows[0];
+exports.list = async ({ userId, limit=50, offset=0 }) => (await query(`SELECT d.*, row_to_json(dr) AS donor FROM donations d LEFT JOIN donors dr ON dr.id=d.donor_id WHERE ($1::uuid IS NULL OR d.user_id=$1) ORDER BY d.created_at DESC LIMIT $2 OFFSET $3`, [userId || null, limit, offset])).rows;

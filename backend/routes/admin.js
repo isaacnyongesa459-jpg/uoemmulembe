@@ -1,0 +1,1 @@
+const express=require('express');const c=require('../controllers/adminController');const {authenticate,requireRole}=require('../middleware/auth');const r=express.Router();r.use(authenticate,requireRole('admin','super_admin'));r.get('/dashboard',c.dashboard);r.get('/donations',c.donations);r.get('/reports',c.reports);module.exports=r;
