@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'uoem-mulembe-';
-const CACHE_NAME = `${CACHE_PREFIX}shell-v4`;
+const CACHE_NAME = `${CACHE_PREFIX}shell-v5`;
 const GALLERY_PHOTOS = [
   './1795606862985.jpg',
   './1795606866383.jpg',
@@ -35,7 +35,9 @@ const APP_SHELL = [
   './donations.html',
   './contact.html',
   './styles.css',
+  './upgrade.css',
   './app.js',
+  './upgrade.js',
   './opportunities.js',
   './manifest.json',
   './service-worker.js',
@@ -54,7 +56,9 @@ const APP_SHELL = [
 ];
 const NETWORK_FIRST_PATHS = new Set([
   '/app.js',
+  '/upgrade.js',
   '/styles.css',
+  '/upgrade.css',
   '/donations.html',
   '/data/donation-client-config.json'
 ]);

@@ -178,6 +178,7 @@ def main() -> None:
             "{{CONTENT}}": content,
             "{{SEARCH_INDEX}}": safe_search_json(pages),
             "{{MORE_ACTIVE}}": " is-active" if page["tab"] == "more" else "",
+            "{{ROUTE}}": html.escape(page["route"], quote=True),
         }
         rendered = template
         for key, value in values.items():
@@ -186,7 +187,18 @@ def main() -> None:
             raise SystemExit(f"Unresolved template marker on page {slug}")
         (ROOT / page["route"]).write_text(rendered, encoding="utf-8")
         print(f"Built {page['route']}")
-    print(f"Built {len(pages)} static pages.")
+    base = "https://isaacnyongesa459-jpg.github.io/uoemmulembe/"
+    sitemap = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{base}{page['route']}</loc></url>\n" for page in pages)
+        + "</urlset>\n"
+    )
+    (ROOT / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    (ROOT / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {base}sitemap.xml\n", encoding="utf-8"
+    )
+    print(f"Built {len(pages)} static pages, sitemap.xml and robots.txt.")
 
 
 if __name__ == "__main__":

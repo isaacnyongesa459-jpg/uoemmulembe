@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://isaacnyongesa459-jpg.github.io/uoemmulembe/sitemap.xml

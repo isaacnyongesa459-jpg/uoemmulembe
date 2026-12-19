@@ -417,7 +417,18 @@ def main() -> None:
     print("PASS: About page contains only the supplied 2016 history, challenges, 18 identities, unity message, vision, mission and values")
     print("PASS: donation client uses the configured HTTPS backend; no payment PIN or provider secret is exposed in frontend code")
     print("PASS: booklet SHA-256 is unchanged; notice, event, member-security and delegate-separation disclosures remain present")
+    for route in expected_routes:
+        page_html = (ROOT / route).read_text(encoding="utf-8")
+        for asset in ("upgrade.css", "upgrade.js", 'rel="canonical"', "twitter:card"):
+            if asset not in page_html:
+                fail(f"upgrade layer/SEO asset {asset} is missing from {route}")
+    sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
+    if any(route not in sitemap for route in expected_routes):
+        fail("sitemap.xml must list every public route")
+    if "Sitemap:" not in (ROOT / "robots.txt").read_text(encoding="utf-8"):
+        fail("robots.txt must reference the sitemap")
     print("PASS: no public registration, password, or member-data forms were introduced")
+    print("PASS: upgrade layer, canonical/OG/Twitter metadata, sitemap and robots are present")
 
 
 if __name__ == "__main__":

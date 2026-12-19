@@ -56,3 +56,15 @@ GitHub Actions runs the build, site validator and JavaScript syntax checks. GitH
 The existing GitHub Pages site includes a responsive [Global Opportunities page](https://isaacnyongesa459-jpg.github.io/uoemmulembe/opportunities.html) connected to the separately hosted, read-only API at `https://mulembeapi-g9qixcaj.manus.space`. It supports keyword, category, country/location, deadline, remote-status and page filters; verified listing details and source/application links are requested from the API. The public API returns only active, reviewed, verified and non-expired listings. The database currently contains no published opportunities, so the page displays an explicit empty state rather than invented or pending items.
 
 Discovery is still a manual, single-source Node.js scraper in [`opportunities/scraper/`](opportunities/scraper/). It checks the source's live `robots.txt`, uses paced requests and records candidates locally as `pending_verification`; generated output is Git-ignored. Automated ingestion, review/admin tools, expiration processing and scheduled multi-source collection are not implemented. See [`docs/opportunities-architecture.md`](docs/opportunities-architecture.md), the [API contract](opportunities/api/README.md), and [scraper instructions](opportunities/scraper/README.md). Never publish pending data without provider verification.
+
+## Advanced upgrade layer (2026)
+
+`upgrade.css` + `upgrade.js` (wired through `src/template.html`, so
+`python3 scripts/build_site.py` keeps them on every page) add a
+progressive-enhancement layer: reading-progress bar, reveal-on-scroll motion
+with reduced-motion support, card/gallery hover polish, page and photo
+sharing, back-to-top, arrow-key navigation in the existing public search,
+gallery neighbour preloading, and print styles. The template also emits
+canonical, Open Graph and Twitter metadata, and the build generates
+`sitemap.xml` + `robots.txt`. Service worker cache is `shell-v5`. No new
+dependencies; the upgrade layer collects and sends no data.

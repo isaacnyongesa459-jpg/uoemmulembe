@@ -1,0 +1,59 @@
+/* UOEM Mulembe Union — 2026 advanced upgrade layer.
+   Loaded after styles.css via src/template.html. Progressive enhancement only. */
+:root{--up-gold:#ffd700;--up-gold-deep:#b39800;--up-ink:#171715;--up-ease:cubic-bezier(.22,.61,.21,1);
+  --up-shadow:0 24px 56px rgba(25,25,19,.14)}
+html{scroll-padding-top:92px}
+::selection{background:var(--up-gold);color:var(--up-ink)}
+.topbar{transition:box-shadow .35s var(--up-ease)}
+body.up-scrolled .topbar{box-shadow:0 16px 40px rgba(25,25,19,.12)}
+
+/* Reading progress */
+.up-progress{position:fixed;inset:0 auto auto 0;height:3px;width:0;z-index:90;
+  background:linear-gradient(90deg,var(--up-gold-deep),var(--up-gold));pointer-events:none}
+
+/* Card lift + gallery zoom */
+.quick-card,.activity-card,.document-card,.service-card,.leader-card,.role-card,.challenge-card,.purpose-card{
+  transition:transform .35s var(--up-ease),box-shadow .35s var(--up-ease)}
+.quick-card:hover,.activity-card:hover,.document-card:hover,.service-card:hover,.leader-card:hover,
+.role-card:hover,.challenge-card:hover{transform:translateY(-4px);box-shadow:var(--up-shadow)}
+.gallery-card{overflow:hidden}
+.gallery-image-link img{transition:transform .7s var(--up-ease)}
+.gallery-card:hover .gallery-image-link img{transform:scale(1.05)}
+.side-link{transition:background .2s,color .2s,transform .2s}
+.side-link:hover{transform:translateX(3px)}
+
+/* Reveal on scroll (JS-gated; content visible without JS) */
+.up-reveal{opacity:0;transform:translateY(22px);transition:opacity .75s var(--up-ease),transform .75s var(--up-ease)}
+.up-reveal.up-in{opacity:1;transform:none}
+
+/* Search keyboard highlight */
+.search-result.up-active{outline:3px solid var(--up-gold-deep);outline-offset:2px}
+
+/* Share + back to top + toast */
+.up-share-btn{display:inline-grid;place-items:center;width:37px;height:37px;border-radius:50%;
+  border:1px solid var(--line,#e5e5dc);background:var(--surface,#fff);color:#484840;cursor:pointer;flex:0 0 auto}
+.up-share-btn:hover{border-color:#c6b459;background:var(--up-gold)}
+.up-share-btn svg{width:17px;height:17px}
+.up-backtop{position:fixed;right:18px;bottom:86px;z-index:60;width:46px;height:46px;border-radius:50%;
+  border:0;background:var(--up-ink);color:var(--up-gold);cursor:pointer;box-shadow:var(--up-shadow);
+  opacity:0;pointer-events:none;transform:translateY(10px);transition:.35s var(--up-ease)}
+.up-backtop.up-show{opacity:1;pointer-events:auto;transform:none}
+.up-backtop svg{width:19px;height:19px;vertical-align:middle}
+.up-toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,14px);z-index:95;
+  background:var(--up-ink);color:#fff;padding:11px 19px;border-radius:999px;font-weight:600;font-size:13px;
+  opacity:0;pointer-events:none;transition:.35s var(--up-ease);box-shadow:var(--up-shadow);max-width:92vw;text-align:center}
+.up-toast.up-show{opacity:1;transform:translate(-50%,0)}
+.up-viewer-share{margin-left:auto}
+
+@media(min-width:900px){.up-backtop{bottom:22px}.up-toast{bottom:26px}}
+@media(prefers-reduced-motion:reduce){
+  .up-reveal{opacity:1;transform:none;transition:none}
+  .quick-card,.activity-card,.document-card,.service-card,.leader-card,.role-card,.challenge-card,
+  .gallery-image-link img,.side-link{transition:none}
+  html{scroll-behavior:auto}
+}
+@media print{
+  .sidebar,.topbar,.mobile-tabs,.up-backtop,.up-progress,.up-toast,.search-overlay{display:none!important}
+  .app-shell{display:block}
+  body{background:#fff}
+}
